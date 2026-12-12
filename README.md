@@ -11,6 +11,10 @@ small pieces dsh needs to behave like a normal bb agent.
 
 - **`acp-deepseek` provider** — dsh threads with models, reasoning effort, streaming,
   tool calls, context usage, and cancel, driven over ACP.
+- **DeepSeek mark** — the ACP provider plugin registers `acp-deepseek` with a generic
+  toolbox glyph; this plugin claims the provider icon slot and draws the official
+  DeepSeek logo instead, monochrome in the current theme color, so the picker, thread
+  rows, and header all show the harness as DeepSeek.
 - **Standard / Creator / Minimal** — a row in the New thread composer that selects which
   dsh composition boots (`acp`, `acp-creator`, `acp-minimal`). Creator adds
   `cordis_inspect_*`, `present`, and plugin-manager tools; Minimal keeps only files,
