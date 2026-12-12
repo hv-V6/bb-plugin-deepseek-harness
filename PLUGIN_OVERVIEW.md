@@ -7,6 +7,8 @@ Run DeepSeek Harness threads in bb, with its modes and its slash commands.
 - **DeepSeek Harness as a provider.** dsh's ACP app is wired in as `acp-deepseek`, so a
   dsh thread behaves like any other bb thread: streaming, tool calls, reasoning effort,
   context usage, cancel.
+- **The DeepSeek mark.** The provider icon slot replaces the ACP plugin's generic
+  toolbox glyph with the official DeepSeek logo, drawn in the current theme color.
 - **Standard, Creator, and Minimal modes.** A row above the composer picks which dsh
   composition boots. Creator adds Cordis runtime inspection, the present tool, and the
   plugin manager; Minimal keeps only file access, a shell, and compaction.
