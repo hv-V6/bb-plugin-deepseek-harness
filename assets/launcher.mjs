@@ -42,8 +42,8 @@ const MODE_PROFILE = {
   minimal: "acp-minimal",
 };
 
-// Both bridges must be present; an upgrade wipes the whole file.
-const PATCH_MARKERS = ["bbAcpRunCommand", "bbAcpLoadSessionBridge"];
+// All three bridges must be present; an upgrade wipes the whole file.
+const PATCH_MARKERS = ["bbAcpRunCommand", "bbAcpLoadSessionBridge", "bbAcpForkSession"];
 
 function log(line) {
   try {

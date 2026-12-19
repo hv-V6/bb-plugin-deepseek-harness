@@ -4,7 +4,8 @@
 //   1. a launcher that boots dsh with the mode selected in the composer banner
 //   2. three dsh profiles: acp (standard), acp-creator, acp-minimal
 //   3. a dsh plugin (`run_command`) that exposes harness slash commands to ACP
-//   4. a small patch to dsh-acp so a bare command line runs the command layer
+//   4. a small patch to dsh-acp so a bare command line runs the command layer,
+//      sessions reload, and threads fork from the latest completed turn
 //
 // It registers the provider by updating the ACP providers plugin's customAgents
 // setting, so no manual JSON editing is required.
@@ -255,8 +256,13 @@ async function provision(): Promise<string[]> {
         levelValues: { none: "off", low: "low", high: "high", max: "max" },
         defaultLevel: "high",
       },
+      // Requires the custom-agent `fork` field added to bb's provider-acp
+      // customAgents schema. Older bb rejects the unknown key, so fall back to
+      // the fork-less entry below instead of losing the provider.
+      fork: "tip",
     },
   ];
+  const agentsWithoutFork = agents.map(({ fork: _fork, ...agent }) => agent);
   // BB_CLI is a Node script without an extension on Windows, so run it through
   // this process's node; a bare "bb" from PATH is the fallback.
   const attempts: { cmd: string; prefix: string[] }[] = [];
@@ -266,25 +272,72 @@ async function provision(): Promise<string[]> {
     if (fs.existsSync(asScript)) attempts.push({ cmd: process.execPath, prefix: [asScript] });
   }
   attempts.push({ cmd: "bb", prefix: [] });
-  let registered = false;
-  let lastError = "no bb binary found";
+  // Keep other custom ACP agents (for example a hand-added Command Code entry)
+  // when installing: only this plugin's "deepseek" entry is replaced.
+  let otherAgents: unknown[] | undefined;
   for (const attempt of attempts) {
-    const result = await run(attempt.cmd, [
+    const current = await run(attempt.cmd, [
       ...attempt.prefix,
       "plugin",
       "config",
       "provider-acp",
-      "set",
-      "customAgents",
-      JSON.stringify(agents),
+      "--json",
     ]);
-    if (result.ok) {
-      registered = true;
-      break;
+    if (!current.ok) continue;
+    try {
+      const parsed = JSON.parse(current.out) as {
+        values?: { customAgents?: unknown };
+      };
+      const raw = parsed.values?.customAgents;
+      const entries = typeof raw === "string" && raw.trim() !== "" ? JSON.parse(raw) : [];
+      if (Array.isArray(entries)) {
+        otherAgents = entries.filter(
+          (entry) =>
+            !(
+              entry !== null &&
+              typeof entry === "object" &&
+              (entry as { id?: unknown }).id === "deepseek"
+            ),
+        );
+        break;
+      }
+    } catch {
+      // fall through to the next CLI attempt
     }
-    lastError = result.out.split("\n")[0] ?? result.out;
   }
-  log.push(`provider: ${registered ? "registered as acp-deepseek" : `failed (${lastError})`}`);
+  let registered = false;
+  let forkEnabled = false;
+  let lastError = "no bb binary found";
+  for (const variant of [
+    { agents, fork: true },
+    { agents: agentsWithoutFork, fork: false },
+  ]) {
+    for (const attempt of attempts) {
+      const result = await run(attempt.cmd, [
+        ...attempt.prefix,
+        "plugin",
+        "config",
+        "provider-acp",
+        "set",
+        "customAgents",
+        JSON.stringify([...(otherAgents ?? []), ...variant.agents]),
+      ]);
+      if (result.ok) {
+        registered = true;
+        forkEnabled = variant.fork;
+        break;
+      }
+      lastError = result.out.split("\n")[0] ?? result.out;
+    }
+    if (registered) break;
+  }
+  log.push(
+    `provider: ${
+      registered
+        ? `registered as acp-deepseek${forkEnabled ? " (fork: tip)" : " (fork needs a newer bb)"}`
+        : `failed (${lastError})`
+    }`,
+  );
 
   if (readFileJson(STATE_FILE, stateSchema) === null) writeState("standard");
   return log;
@@ -309,6 +362,7 @@ function status(): string[] {
   }
   rows.push(`dsh-acp command patch: ${acp.includes("bbAcpRunCommand") ? "applied" : "not applied"}`);
   rows.push(`dsh-acp session/load bridge: ${acp.includes("bbAcpLoadSessionBridge") ? "applied" : "not applied"}`);
+  rows.push(`dsh-acp session/fork bridge: ${acp.includes("bbAcpForkSession") ? "applied" : "not applied"}`);
   const selfRepair = fs.existsSync(ACP_PATCH) && fs.existsSync(path.join(TOOL_ASSETS, "index.js"));
   rows.push(`upgrade self-repair: ${selfRepair ? "armed" : "missing (re-run install)"}`);
   return rows;
