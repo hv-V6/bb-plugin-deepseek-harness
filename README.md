@@ -22,6 +22,10 @@ small pieces dsh needs to behave like a normal bb agent.
 - **Session continuity** — closing bb and picking a thread back up continues the same
   dsh session, with its history. The patch bridges ACP `session/load` (what bb's stable
   adapter uses) onto dsh's persisted-session resume path.
+- **Thread fork** — with a bb version that lets custom ACP agents declare `fork: "tip"`,
+  bb's Fork action forks a dsh thread from its latest completed turn. The patch
+  advertises ACP `session/fork` and bridges it to dsh's session fork; on older bb the
+  provider is registered without fork so everything else keeps working.
 - **Subagent visibility** — dsh children never cross the ACP wire, so the plugin reads
   the state dsh persists for its own UI: a compact chip in the composer's action row
   (beside the model picker) shows how many subagents the thread deployed and how many
@@ -80,7 +84,7 @@ bb deepseek-harness mode creator        # standard | creator | minimal
 | `app.tsx` | the mode row rendered above the composer (only for `acp-deepseek`) |
 | `assets/launcher.mjs` | reads `~/.bb-dsh-modes/state.json`, self-heals upgrades, and execs `dsh --profile <mode>` |
 | `assets/dsh-command-tool/` | dsh plugin: `run_command` over dsh's command registry |
-| `assets/acp-patch.mjs` | patches `dsh-acp`: advertise commands, intercept bare command lines, bridge `session/load` to resume |
+| `assets/acp-patch.mjs` | patches `dsh-acp`: advertise commands, intercept bare command lines, bridge `session/load` to resume, bridge `session/fork` to dsh's session fork |
 
 State lives in `~/.bb-dsh-modes/` (`state.json`, `threads/`, `launcher.log`, plus the
 `acp-patch.mjs` and `dsh-command-tool/` copies the launcher uses for self-repair).
